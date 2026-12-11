@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台北市各行政區人口數甘特圖（2026年1月至11月逐月版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              deep: '#0f294a',
+              navy: '#1e3a5f',
+              teal: '#0d9488',
+              mint: '#14b8a6',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* 細緻捲軸與甘特圖區間條動畫 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    .gantt-bar-anim {
+      transition: left 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                  width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                  filter 0.2s ease,
+                  box-shadow 0.2s ease;
+    }
+
+    .gantt-grid-bg {
+      background-image: repeating-linear-gradient(
+        to right,
+        rgba(148, 163, 184, 0.16) 0px,
+        rgba(148, 163, 184, 0.16) 1px,
+        transparent 1px,
+        transparent 10%
+      );
+    }
+
+    /* 滑鼠拖拉時間軸軌道樣式 */
+    .scrubber-track {
+      touch-action: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-teal-600 selection:text-white">
+  <!-- 頂部儀表板導覽列 -->
+  <header class="bg-gradient-to-r from-[#0f294a] via-[#16365e] to-[#0f766e] text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 text-teal-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight">台北市各行政區人口數甘特圖</h1>
+            <span id="headerMonthBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-teal-400/20 text-teal-100 border border-teal-300/30">
+              目前月份：2026年11月
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-200/90 mt-0.5">
+            2026年1月至11月逐月互動時間軸・支援滑鼠拖拉選取月份、累計／規模甘特圖與 CSV/JSON 匯入匯出
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button
+          id="openImportModalBtn"
+          type="button"
+          class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold border border-white/20 transition cursor-pointer flex items-center gap-1.5"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m4-8l-4-4m0 0l-4 4m4-4v12" />
+          </svg>
+          <span>匯入 CSV/JSON</span>
+        </button>
+        <button
+          id="exportCsvBtn"
+          type="button"
+          class="px-3.5 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold shadow-sm transition cursor-pointer flex items-center gap-1.5"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>匯出 CSV</span>
+        </button>
+        <button
+          id="exportJsonBtn"
+          type="button"
+          class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold border border-white/20 transition cursor-pointer"
+        >
+          匯出 JSON
+        </button>
+        <button
+          id="toggleEditorBtn"
+          type="button"
+          class="px-3.5 py-1.5 rounded-lg bg-sky-500/90 hover:bg-sky-400 text-slate-950 font-bold transition cursor-pointer flex items-center gap-1.5"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          <span>編輯當月人口數</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 提示訊息區（非阻塞 Toast） -->
+  <div id="toastArea" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- 滑鼠懸停甘特圖區間條提示框 -->
+  <div
+    id="ganttTooltip"
+    role="tooltip"
+    class="fixed z-50 pointer-events-none hidden bg-[#0f294a] text-white rounded-xl shadow-2xl border border-teal-500/30 p-3.5 w-80 text-xs transition-opacity duration-150"
+  ></div>
+
+  <!-- CSV / JSON 匯入面板 Modal -->
+  <div id="importModal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-[#0f294a]">匯入自訂 CSV 或 JSON 人口資料</h3>
+          <p class="text-xs text-slate-500 mt-0.5">
+            支援貼上來自「臺北市資料大平臺」或本工具匯出之 CSV／JSON 格式（可指定 1–11 月或目前選定月份）。
+          </p>
+        </div>
+        <button id="closeImportModalBtn" type="button" class="text-slate-400 hover:text-slate-700 p-1 cursor-pointer" aria-label="關閉">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+        <span class="text-slate-600">CSV 支援欄位：<code>月份,行政區,人口數</code> 或 <code>行政區,1月,...,11月</code></span>
+        <button id="insertSampleCsvBtn" type="button" class="text-teal-700 font-bold hover:underline cursor-pointer">
+          填入 CSV 範例格式
+        </button>
+      </div>
+
+      <textarea
+        id="importTextarea"
+        rows="7"
+        placeholder="請貼上 CSV 或 JSON 資料，或選擇下方本機檔案..."
+        class="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white p-3 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
+      ></textarea>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition">
+          <svg class="w-4 h-4 text-teal-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+          </svg>
+          <span>選擇本機 CSV / JSON 檔</span>
+          <input id="importFileInput" type="file" accept=".csv,.json,text/csv,application/json" class="hidden" />
+        </label>
+
+        <div class="flex items-center gap-2 justify-end">
+          <button id="cancelImportBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+            取消
+          </button>
+          <button id="confirmImportBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white shadow-sm cursor-pointer">
+            套用匯入資料
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- 互動式滑鼠拖拉時間軸控制面板（2026年1月 ~ 11月） -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-6 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-base sm:text-lg font-bold text-[#0f294a]">2026 年逐月互動時間軸（1月 – 11月）</h2>
+            <span id="currentMonthProvenanceBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"></span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">
+            可直接<strong>在時間軸軌道或滑桿上按住滑鼠拖拉</strong>切換月份，或使用上一月／下一月、播放動畫與月份快速鈕。
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="prevMonthBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+          >
+            ← 上一月
+          </button>
+          <button
+            id="playTimelineBtn"
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#0f294a] hover:bg-[#1e3a5f] text-white transition cursor-pointer flex items-center gap-1.5"
+          >
+            <svg id="playIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <span id="playBtnText">播放時間軸</span>
+          </button>
+          <button
+            id="nextMonthBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+          >
+            下一月 →
+          </button>
+        </div>
+      </div>
+
+      <!-- 滑鼠拖拉時間軸軌道 -->
+      <div class="pt-2 pb-1">
+        <div
+          id="scrubberTrack"
+          role="slider"
+          tabindex="0"
+          aria-label="2026年1月至11月時間軸拖拉滑桿"
+          aria-valuemin="1"
+          aria-valuemax="11"
+          aria-valuenow="11"
+          class="scrubber-track relative h-12 rounded-xl bg-slate-100 border border-slate-200/90 px-4 flex items-center cursor-grab active:cursor-grabbing select-none"
+        >
+          <!-- 背景進度軌 -->
+          <div class="relative w-full h-2.5 bg-slate-200 rounded-full">
+            <div
+              id="scrubberFill"
+              class="h-full bg-gradient-to-r from-[#0f294a] via-teal-600 to-teal-400 rounded-full transition-[width] duration-75"
+              style="width: 100%;"
+            ></div>
+
+            <!-- 11 個月份刻度圓點 -->
+            <div id="scrubberTicks" class="absolute inset-0 flex justify-between items-center pointer-events-none"></div>
+
+            <!-- 可拖拉滑桿 Thumb -->
+            <div
+              id="scrubberThumb"
+              class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-white border-[3px] border-teal-600 shadow-md flex items-center justify-center transition-[left] duration-75 hover:scale-110"
+              style="left: 100%;"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-[#0f294a]"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 1月 ~ 11月 快速點選按鈕列 -->
+        <div id="monthPillsBar" class="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-11 gap-1.5 mt-3"></div>
+      </div>
+    </section>
+
+    <!-- 頂部關鍵摘要指標卡（含較上月增減） -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+          <span id="kpiTotalTitle">2026年11月全市合計</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-[#0f294a]"></span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpiTotalPop" class="text-2xl font-bold text-[#0f294a]">—</span>
+          <span class="text-xs text-slate-500">人</span>
+        </div>
+        <p id="kpiTotalDelta" class="mt-1.5 text-[11px] font-medium text-slate-500">
+          較上月：—
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+          <span>12 區平均人口基準線</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpiAvgPop" class="text-2xl font-bold text-rose-700">—</span>
+          <span class="text-xs text-slate-500">人／區</span>
+        </div>
+        <p id="kpiAboveCount" class="mt-1.5 text-[11px] text-slate-500">
+          高於平均者：—
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+          <span>人口最多行政區</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpiMaxDistrict" class="text-xl font-bold text-teal-700 truncate">—</span>
+          <span id="kpiMaxPop" class="text-xs font-semibold text-slate-700"></span>
+        </div>
+        <p id="kpiMaxDelta" class="mt-1.5 text-[11px] text-slate-500 truncate">
+          —
+        </p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+          <span>人口最少行政區</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-sky-600"></span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpiMinDistrict" class="text-xl font-bold text-sky-700 truncate">—</span>
+          <span id="kpiMinPop" class="text-xs font-semibold text-slate-700"></span>
+        </div>
+        <p id="kpiMinDelta" class="mt-1.5 text-[11px] text-slate-500 truncate">
+          —
+        </p>
+      </div>
+    </section>
+
+    <!-- 資料來源與逐月估算／參考說明列 -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2 text-xs">
+      <div class="space-y-1 text-slate-700">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span class="font-bold text-[#0f294a]">資料來源與透明度說明：</span>
+          <span>臺北市政府民政局／臺北市資料大平臺（「臺北市各行政區最新月份人口數及戶數」）。</span>
+        </div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          <span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold mr-1">已確認基準</span>
+          含 2026年11月分區人口基準與 2026年10月底全市約 2,418,066 人參考值；
+          <span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold mx-1">逐月估算／參考值</span>
+          因未內嵌外部完整 1–11 月逐月逐區 CSV 檔，其餘月份以平滑逐月趨勢推估作為互動示範，您可隨時透過「匯入 CSV/JSON」或「編輯當月人口數」覆寫為官方精確數字。
+        </p>
+      </div>
+    </section>
+
+    <!-- 甘特圖／區間條主視覺區 -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-6 space-y-5">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+        <div>
+          <h2 id="ganttSectionTitle" class="text-base sm:text-lg font-bold text-[#0f294a]">12 行政區累計人口區間甘特圖（2026年11月）</h2>
+          <p id="ganttSectionDesc" class="text-xs text-slate-500 mt-0.5">
+            橫軸為 0 至全市累計人口，各區依序銜接呈現「累計起點 → 累計終點」、「跨度」與「較上月增減」。
+          </p>
+        </div>
+
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80 self-start xl:self-auto">
+          <button
+            type="button"
+            data-mode="cumulative"
+            class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer bg-[#0f294a] text-white shadow-xs"
+          >
+            累計人口區間條
+          </button>
+          <button
+            type="button"
+            data-mode="scale"
+            class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer text-slate-700 hover:text-[#0f294a]"
+          >
+            人口規模區間條
+          </button>
+        </div>
+      </div>
+
+      <!-- 排序控制列 -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold text-slate-500 mr-1">排序方式：</span>
+          <button
+            type="button"
+            data-sort="pop-desc"
+            class="sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-teal-600 text-white shadow-xs"
+          >
+            人口數由高到低
+          </button>
+          <button
+            type="button"
+            data-sort="pop-asc"
+            class="sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200"
+          >
+            人口數由低到高
+          </button>
+          <button
+            type="button"
+            data-sort="delta-desc"
+            class="sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200"
+          >
+            較上月增減排序
+          </button>
+          <button
+            type="button"
+            data-sort="preset-order"
+            class="sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200"
+          >
+            行政區傳統順序
+          </button>
+        </div>
+
+        <div class="text-[11px] text-slate-500">
+          提示：將游標移至區間條檢視詳細數據；點擊任一列可跳至編輯面板修改人口數
+        </div>
+      </div>
+
+      <!-- 動態圖例說明列 -->
+      <div id="ganttLegend" class="flex flex-wrap items-center justify-between gap-3 bg-slate-50/90 rounded-xl px-4 py-2.5 border border-slate-200/70 text-xs"></div>
+
+      <!-- 甘特圖主畫布容器 -->
+      <div class="overflow-x-auto">
+        <div class="min-w-[700px]">
+          <!-- 橫軸刻度列 -->
+          <div class="grid grid-cols-12 items-end pb-2 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+            <div class="col-span-3 pl-2">行政區 / 區間摘要</div>
+            <div id="ganttAxisTicks" class="col-span-7 relative h-5"></div>
+            <div id="ganttRightHeader" class="col-span-2 text-right pr-2">人口數 / 市占率</div>
+          </div>
+
+          <!-- 12 個行政區甘特圖列容器 -->
+          <div id="ganttRowsContainer" class="divide-y divide-slate-100 relative"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 可編輯各區人口數面板 -->
+    <section id="editorSection" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+        <div>
+          <h2 id="editorTitle" class="text-base sm:text-lg font-bold text-[#0f294a]">
+            2026年11月 各行政區人口數即時編輯面板
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            修改目前選定月份的任一行政區人口數後，該月會標記為「自訂／已編輯」，甘特圖與「較上月增減」將即時重算。
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="resetCurrentMonthBtn"
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer"
+          >
+            還原當月預設值
+          </button>
+          <button
+            id="resetAllMonthsBtn"
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer"
+          >
+            還原 1–11 月全部預設值
+          </button>
+        </div>
+      </div>
+
+      <div id="editorGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5"></div>
+    </section>
+  </main>
+
+  <footer class="bg-[#0f294a] text-slate-300 py-5 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+      <span>台北市各行政區人口數甘特圖・純本機瀏覽器運算</span>
+      <span class="text-teal-300/90">資料來源：臺北市政府民政局／人口統計（基準月份：2026年11月）</span>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * 台北市各行政區人口數甘特圖（2026年1月至11月逐月版）
+     * 核心功能：
+     * 1. 支援 2026年1月 ~ 11月逐月資料（monthIndex: 0 ~ 10，對應 1月 ~ 11月）。
+     * 2. 明確區分「已確認基準（confirmed）」與「逐月估算／參考值（estimated）」及「自訂／已編輯（custom）」。
+     * 3. 支援滑鼠／觸控拖拉時間軸（scrubberTrack / scrubberThumb）、上一月／下一月、自動播放與 1–11 月快速鈕。
+     * 4. 支援「累計人口區間條」與「人口規模區間條」，顯示起點、終點、跨度與「較上月增減（Δ）」。
+     * 5. 支援 CSV／JSON 匯入與匯出，以及當月人口數即時編輯。
+     */
+
+    const DATA_SOURCE_LABEL = '臺北市政府民政局／臺北市資料大平臺';
+    const MONTHS = [
+      { index: 0, monthNum: 1, label: '1月', fullLabel: '2026年1月', provenance: 'estimated', note: '2026年1月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 1, monthNum: 2, label: '2月', fullLabel: '2026年2月', provenance: 'estimated', note: '2026年2月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 2, monthNum: 3, label: '3月', fullLabel: '2026年3月', provenance: 'estimated', note: '2026年3月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 3, monthNum: 4, label: '4月', fullLabel: '2026年4月', provenance: 'estimated', note: '2026年4月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 4, monthNum: 5, label: '5月', fullLabel: '2026年5月', provenance: 'estimated', note: '2026年5月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 5, monthNum: 6, label: '6月', fullLabel: '2026年6月', provenance: 'estimated', note: '2026年6月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 6, monthNum: 7, label: '7月', fullLabel: '2026年7月', provenance: 'estimated', note: '2026年7月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 7, monthNum: 8, label: '8月', fullLabel: '2026年8月', provenance: 'estimated', note: '2026年8月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 8, monthNum: 9, label: '9月', fullLabel: '2026年9月', provenance: 'estimated', note: '2026年9月逐月估算／參考值（非外部 CSV 直讀）' },
+      { index: 9, monthNum: 10, label: '10月', fullLabel: '2026年10月', provenance: 'estimated', note: '含2026年10月底全市約2,418,066人參考基準；分區逐月為推估參考值' },
+      { index: 10, monthNum: 11, label: '11月', fullLabel: '2026年11月', provenance: 'confirmed', note: '2026年11月已確認分區人口基準資料' },
+    ];
+
+    // 12 行政區 2026年11月基準人口與平滑逐月趨勢推估（1月~11月）
+    const BASE_NOV_2026 = [
+      { id: 'daan', name: '大安區', novPop: 279628, monthlyStep: 220, waveAmp: 140, presetIndex: 0 },
+      { id: 'neihu', name: '內湖區', novPop: 265332, monthlyStep: 260, waveAmp: 120, presetIndex: 1 },
+      { id: 'shilin', name: '士林區', novPop: 255306, monthlyStep: 190, waveAmp: 110, presetIndex: 2 },
+      { id: 'wenshan', name: '文山區', novPop: 252060, monthlyStep: 180, waveAmp: 95, presetIndex: 3 },
+      { id: 'beitou', name: '北投區', novPop: 233937, monthlyStep: 165, waveAmp: 105, presetIndex: 4 },
+      { id: 'zhongshan', name: '中山區', novPop: 210414, monthlyStep: 210, waveAmp: 130, presetIndex: 5 },
+      { id: 'xinyi', name: '信義區', novPop: 198982, monthlyStep: 150, waveAmp: 90, presetIndex: 6 },
+      { id: 'songshan', name: '松山區', novPop: 185607, monthlyStep: 135, waveAmp: 85, presetIndex: 7 },
+      { id: 'wanhua', name: '萬華區', novPop: 166954, monthlyStep: 110, waveAmp: 75, presetIndex: 8 },
+      { id: 'zhongzheng', name: '中正區', novPop: 142571, monthlyStep: 125, waveAmp: 70, presetIndex: 9 },
+      { id: 'datong', name: '大同區', novPop: 115548, monthlyStep: 95, waveAmp: 60, presetIndex: 10 },
+      { id: 'nangang', name: '南港區', novPop: 111453, monthlyStep: 115, waveAmp: 55, presetIndex: 11 },
+    ];
+
+    /**
+     * 產生 12 區 × 11 個月（2026年1月~11月）初始人口矩陣
+     */
+    function buildInitialMonthlyMatrix() {
+      return BASE_NOV_2026.map((d) => {
+        const series = [];
+        for (let m = 0; m < 11; m++) {
+          if (m === 10) {
+            series.push(d.novPop);
+          } else {
+            const monthsBeforeNov = 10 - m;
+            const wave = Math.sin((m + 1) * 0.85 + d.presetIndex * 0.5) * d.waveAmp;
+            const val = Math.max(50000, Math.round(d.novPop - monthsBeforeNov * d.monthlyStep + wave));
+            series.push(val);
+          }
+        }
+        return {
+          id: d.id,
+          name: d.name,
+          presetIndex: d.presetIndex,
+          populations: series, // 長度 11，索引 0=1月 ... 10=11月
+        };
+      });
+    }
+
+    const appState = {
+      districts: buildInitialMonthlyMatrix(),
+      currentMonthIndex: 10, // 預設 11月（索引 10）
+      customMonths: new Set(), // 記錄哪些月份（0~10）曾被使用者手動編輯或匯入覆寫
+      viewMode: 'cumulative', // 'cumulative' | 'scale'
+      sortBy: 'pop-desc', // 'pop-desc' | 'pop-asc' | 'delta-desc' | 'preset-order'
+      highlightedId: null,
+      isDraggingScrubber: false,
+      playTimer: null,
+    };
+
+    const dom = {
+      headerMonthBadge: document.getElementById('headerMonthBadge'),
+      openImportModalBtn: document.getElementById('openImportModalBtn'),
+      importModal: document.getElementById('importModal'),
+      closeImportModalBtn: document.getElementById('closeImportModalBtn'),
+      cancelImportBtn: document.getElementById('cancelImportBtn'),
+      confirmImportBtn: document.getElementById('confirmImportBtn'),
+      insertSampleCsvBtn: document.getElementById('insertSampleCsvBtn'),
+      importTextarea: document.getElementById('importTextarea'),
+      importFileInput: document.getElementById('importFileInput'),
+      exportCsvBtn: document.getElementById('exportCsvBtn'),
+      exportJsonBtn: document.getElementById('exportJsonBtn'),
+      toggleEditorBtn: document.getElementById('toggleEditorBtn'),
+      editorSection: document.getElementById('editorSection'),
+      editorTitle: document.getElementById('editorTitle'),
+      resetCurrentMonthBtn: document.getElementById('resetCurrentMonthBtn'),
+      resetAllMonthsBtn: document.getElementById('resetAllMonthsBtn'),
+      prevMonthBtn: document.getElementById('prevMonthBtn'),
+      nextMonthBtn: document.getElementById('nextMonthBtn'),
+      playTimelineBtn: document.getElementById('playTimelineBtn'),
+      playIcon: document.getElementById('playIcon'),
+      playBtnText: document.getElementById('playBtnText'),
+      scrubberTrack: document.getElementById('scrubberTrack'),
+      scrubberFill: document.getElementById('scrubberFill'),
+      scrubberTicks: document.getElementById('scrubberTicks'),
+      scrubberThumb: document.getElementById('scrubberThumb'),
+      monthPillsBar: document.getElementById('monthPillsBar'),
+      currentMonthProvenanceBadge: document.getElementById('currentMonthProvenanceBadge'),
+      kpiTotalTitle: document.getElementById('kpiTotalTitle'),
+      kpiTotalPop: document.getElementById('kpiTotalPop'),
+      kpiTotalDelta: document.getElementById('kpiTotalDelta'),
+      kpiAvgPop: document.getElementById('kpiAvgPop'),
+      kpiAboveCount: document.getElementById('kpiAboveCount'),
+      kpiMaxDistrict: document.getElementById('kpiMaxDistrict'),
+      kpiMaxPop: document.getElementById('kpiMaxPop'),
+      kpiMaxDelta: document.getElementById('kpiMaxDelta'),
+      kpiMinDistrict: document.getElementById('kpiMinDistrict'),
+      kpiMinPop: document.getElementById('kpiMinPop'),
+      kpiMinDelta: document.getElementById('kpiMinDelta'),
+      ganttSectionTitle: document.getElementById('ganttSectionTitle'),
+      ganttSectionDesc: document.getElementById('ganttSectionDesc'),
+      ganttLegend: document.getElementById('ganttLegend'),
+      ganttAxisTicks: document.getElementById('ganttAxisTicks'),
+      ganttRightHeader: document.getElementById('ganttRightHeader'),
+      ganttRowsContainer: document.getElementById('ganttRowsContainer'),
+      editorGrid: document.getElementById('editorGrid'),
+      tooltip: document.getElementById('ganttTooltip'),
+      toastArea: document.getElementById('toastArea'),
+    };
+
+    function formatInt(num) {
+      const n = Number(num);
+      if (!Number.isFinite(n)) return '0';
+      return Math.round(n).toLocaleString('zh-Hant-TW');
+    }
+
+    function formatDelta(delta) {
+      if (delta === null || delta === undefined || !Number.isFinite(delta)) return '無上月資料（1月起點）';
+      const sign = delta > 0 ? '+' : '';
+      return `${sign}${formatInt(delta)} 人`;
+    }
+
+    function getMonthProvenanceInfo(mIdx) {
+      const m = MONTHS[mIdx];
+      if (appState.customMonths.has(mIdx)) {
+        return {
+          label: '自訂／已編輯',
+          badgeClass: 'bg-sky-100 text-sky-900 border border-sky-300',
+          detail: `${m.fullLabel} 含使用者自訂或匯入覆寫數值`,
+        };
+      }
+      if (m.provenance === 'confirmed') {
+        return {
+          label: '已確認基準',
+          badgeClass: 'bg-emerald-100 text-emerald-900 border border-emerald-300',
+          detail: m.note,
+        };
+      }
+      return {
+        label: '逐月估算／參考值',
+        badgeClass: 'bg-amber-100 text-amber-900 border border-amber-300',
+        detail: m.note,
+      };
+    }
+
+    function showToast(message, tone = 'info') {
+      const styles = {
+        info: 'bg-[#0f294a] text-white border-teal-500/40',
+        success: 'bg-teal-700 text-white border-teal-400/50',
+        warn: 'bg-amber-600 text-white border-amber-300/50',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs font-medium transition-all duration-300 ${styles[tone] || styles.info}`;
+      el.textContent = message;
+      dom.toastArea.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    /**
+     * 計算指定月份（預設 currentMonthIndex）的 12 區甘特圖資料、累計區間與較上月增減
+     */
+    function computeMonthData(mIdx = appState.currentMonthIndex) {
+      const prevIdx = mIdx > 0 ? mIdx - 1 : null;
+
+      const baseList = appState.districts.map((d) => {
+        const pop = Math.max(0, Math.round(Number(d.populations[mIdx]) || 0));
+        const prevPop = prevIdx !== null ? Math.max(0, Math.round(Number(d.populations[prevIdx]) || 0)) : null;
+        const momDelta = prevPop !== null ? pop - prevPop : null;
+        const momPct = prevPop && prevPop > 0 ? ((pop - prevPop) / prevPop) * 100 : null;
+        return {
+          ...d,
+          population: pop,
+          prevPop,
+          momDelta,
+          momPct,
+        };
+      });
+
+      if (appState.sortBy === 'pop-asc') {
+        baseList.sort((a, b) => a.population - b.population || a.presetIndex - b.presetIndex);
+      } else if (appState.sortBy === 'delta-desc') {
+        baseList.sort((a, b) => {
+          const da = a.momDelta === null ? -Infinity : a.momDelta;
+          const db = b.momDelta === null ? -Infinity : b.momDelta;
+          return db - da || b.population - a.population;
+        });
+      } else if (appState.sortBy === 'preset-order') {
+        baseList.sort((a, b) => a.presetIndex - b.presetIndex);
+      } else {
+        baseList.sort((a, b) => b.population - a.population || a.presetIndex - b.presetIndex);
+      }
+
+      const totalPop = baseList.reduce((s, r) => s + r.population, 0);
+      const prevTotalPop = prevIdx !== null
+        ? appState.districts.reduce((s, d) => s + Math.max(0, Math.round(Number(d.populations[prevIdx]) || 0)), 0)
+        : null;
+      const totalMomDelta = prevTotalPop !== null ? totalPop - prevTotalPop : null;
+
+      const avgPop = baseList.length > 0 ? totalPop / baseList.length : 0;
+      const maxPop = baseList.reduce((m, r) => Math.max(m, r.population), 0);
+      const axisMax = Math.max(300000, Math.ceil(maxPop / 50000) * 50000);
+
+      let running = 0;
+      const rows = baseList.map((item, idx) => {
+        const startPop = running;
+        const endPop = running + item.population;
+        running = endPop;
+
+        const sharePct = totalPop > 0 ? (item.population / totalPop) * 100 : 0;
+        const cumStartPct = totalPop > 0 ? (startPop / totalPop) * 100 : 0;
+        const cumEndPct = totalPop > 0 ? (endPop / totalPop) * 100 : 0;
+        const cumWidthPct = Math.max(0, cumEndPct - cumStartPct);
+        const scaleWidthPct = axisMax > 0 ? Math.min(100, (item.population / axisMax) * 100) : 0;
+        const avgLinePct = axisMax > 0 ? Math.min(100, (avgPop / axisMax) * 100) : 0;
+        const diffFromAvg = item.population - avgPop;
+
+        return {
+          ...item,
+          rank: idx + 1,
+          totalPop,
+          totalMomDelta,
+          avgPop,
+          axisMax,
+          sharePct,
+          startPop,
+          endPop,
+          cumStartPct,
+          cumEndPct,
+          cumWidthPct,
+          scaleWidthPct,
+          avgLinePct,
+          diffFromAvg,
+          isAboveAvg: item.population >= avgPop,
+        };
+      });
+
+      return { rows, totalPop, totalMomDelta, avgPop, maxPop, axisMax };
+    }
+
+    /**
+     * 渲染互動時間軸滑桿、刻度與 1~11 月按鈕
+     */
+    function renderTimelineControls() {
+      const mIdx = appState.currentMonthIndex;
+      const monthObj = MONTHS[mIdx];
+      const prov = getMonthProvenanceInfo(mIdx);
+
+      dom.headerMonthBadge.textContent = `目前月份：${monthObj.fullLabel}`;
+      dom.currentMonthProvenanceBadge.textContent = prov.label;
+      dom.currentMonthProvenanceBadge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${prov.badgeClass}`;
+      dom.currentMonthProvenanceBadge.title = prov.detail;
+
+      const pct = (mIdx / (MONTHS.length - 1)) * 100;
+      dom.scrubberFill.style.width = `${pct}%`;
+      dom.scrubberThumb.style.left = `${pct}%`;
+      dom.scrubberTrack.setAttribute('aria-valuenow', String(monthObj.monthNum));
+
+      // 渲染 11 個刻度圓點
+      dom.scrubberTicks.innerHTML = '';
+      MONTHS.forEach((m, idx) => {
+        const dot = document.createElement('span');
+        const active = idx === mIdx;
+        dot.className = `w-2.5 h-2.5 rounded-full border transition ${
+          active
+            ? 'bg-teal-600 border-white scale-125 shadow-xs'
+            : idx < mIdx
+            ? 'bg-teal-500/70 border-white'
+            : 'bg-slate-300 border-white'
+        }`;
+        dom.scrubberTicks.appendChild(dot);
+      });
+
+      // 渲染 1月~11月快速按鈕
+      dom.monthPillsBar.innerHTML = '';
+      MONTHS.forEach((m, idx) => {
+        const isCurrent = idx === mIdx;
+        const isCustom = appState.customMonths.has(idx);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `py-1.5 px-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1 border ${
+          isCurrent
+            ? 'bg-[#0f294a] text-white border-[#0f294a] shadow-xs'
+            : 'bg-slate-50 hover:bg-teal-50 text-slate-700 border-slate-200/90'
+        }`;
+        btn.innerHTML = `
+          <span>${m.label}</span>
+          ${isCustom ? '<span class="w-1.5 h-1.5 rounded-full bg-sky-400" title="已自訂編輯"></span>' : ''}
+        `;
+        btn.addEventListener('click', () => {
+          stopAutoPlay();
+          setMonthIndex(idx);
+        });
+        dom.monthPillsBar.appendChild(btn);
+      });
+    }
+
+    function setMonthIndex(newIdx) {
+      const clamped = Math.max(0, Math.min(MONTHS.length - 1, newIdx));
+      if (clamped === appState.currentMonthIndex) return;
+      appState.currentMonthIndex = clamped;
+      updateAll(true);
+    }
+
+    /**
+     * 滑鼠／觸控拖拉時間軸計算邏輯
+     */
+    function updateMonthFromPointer(clientX) {
+      const rect = dom.scrubberTrack.getBoundingClientRect();
+      const pad = 16; // 與 px-4 對應
+      const innerLeft = rect.left + pad;
+      const innerWidth = Math.max(1, rect.width - pad * 2);
+      const ratio = Math.max(0, Math.min(1, (clientX - innerLeft) / innerWidth));
+      const targetIdx = Math.round(ratio * (MONTHS.length - 1));
+      setMonthIndex(targetIdx);
+    }
+
+    function startAutoPlay() {
+      if (appState.playTimer) return;
+      dom.playBtnText.textContent = '暫停播放';
+      dom.playIcon.innerHTML = '<path d="M6 5h4v14H6zm8 0h4v14h-4z" />';
+
+      appState.playTimer = setInterval(() => {
+        const nextIdx = (appState.currentMonthIndex + 1) % MONTHS.length;
+        setMonthIndex(nextIdx);
+      }, 950);
+    }
+
+    function stopAutoPlay() {
+      if (!appState.playTimer) return;
+      clearInterval(appState.playTimer);
+      appState.playTimer = null;
+      dom.playBtnText.textContent = '播放時間軸';
+      dom.playIcon.innerHTML = '<path d="M8 5v14l11-7z" />';
+    }
+
+    function toggleAutoPlay() {
+      if (appState.playTimer) {
+        stopAutoPlay();
+      } else {
+        startAutoPlay();
+      }
+    }
+
+    /**
+     * 更新頂部 4 張 KPI 摘要卡片
+     */
+    function renderKpis(rows, totalPop, totalMomDelta, avgPop) {
+      const mLabel = MONTHS[appState.currentMonthIndex].fullLabel;
+      dom.kpiTotalTitle.textContent = `${mLabel}全市合計`;
+      dom.kpiTotalPop.textContent = formatInt(totalPop);
+
+      if (totalMomDelta === null) {
+        dom.kpiTotalDelta.textContent = '較上月：1 月起始月份（無前月對照）';
+        dom.kpiTotalDelta.className = 'mt-1.5 text-[11px] font-medium text-slate-500';
+      } else {
+        const isPos = totalMomDelta >= 0;
+        dom.kpiTotalDelta.textContent = `較上月：${formatDelta(totalMomDelta)}`;
+        dom.kpiTotalDelta.className = `mt-1.5 text-[11px] font-semibold ${isPos ? 'text-teal-700' : 'text-rose-600'}`;
+      }
+
+      dom.kpiAvgPop.textContent = formatInt(avgPop);
+      const aboveCount = rows.filter((r) => r.isAboveAvg).length;
+      dom.kpiAboveCount.textContent = `高於平均者共 ${aboveCount} 區／低於平均 ${rows.length - aboveCount} 區`;
+
+      if (rows.length > 0) {
+        const sortedByPop = [...rows].sort((a, b) => b.population - a.population);
+        const maxItem = sortedByPop[0];
+        const minItem = sortedByPop[sortedByPop.length - 1];
+
+        dom.kpiMaxDistrict.textContent = maxItem.name;
+        dom.kpiMaxPop.textContent = `${formatInt(maxItem.population)} 人`;
+        dom.kpiMaxDelta.textContent = `市占 ${maxItem.sharePct.toFixed(2)}%・較上月 ${formatDelta(maxItem.momDelta)}`;
+
+        dom.kpiMinDistrict.textContent = minItem.name;
+        dom.kpiMinPop.textContent = `${formatInt(minItem.population)} 人`;
+        dom.kpiMinDelta.textContent = `市占 ${minItem.sharePct.toFixed(2)}%・較上月 ${formatDelta(minItem.momDelta)}`;
+      }
+    }
+
+    function renderGanttHeaderAndAxis(totalPop, avgPop, axisMax) {
+      const mLabel = MONTHS[appState.currentMonthIndex].fullLabel;
+
+      if (appState.viewMode === 'cumulative') {
+        dom.ganttSectionTitle.textContent = `12 行政區累計人口區間甘特圖（${mLabel}）`;
+        dom.ganttSectionDesc.textContent = `橫軸為 0 至全市累計人口（${formatInt(totalPop)} 人），各區依序銜接呈現「累計起點 → 累計終點」、「跨度」與「較上月增減」。`;
+        dom.ganttRightHeader.textContent = '人口數 / 較上月';
+
+        dom.ganttLegend.innerHTML = `
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <div class="flex items-center gap-2">
+              <span class="inline-block w-6 h-3 rounded-sm bg-gradient-to-r from-[#0f294a] to-teal-500"></span>
+              <span class="font-medium text-slate-700">累計人口區間條（起點 → 終點／跨度為該區人口數）</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="inline-block w-3 h-3 rounded-xs bg-slate-200 border border-slate-300"></span>
+              <span class="text-slate-500">前序行政區累計底色</span>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-500">
+            ${mLabel} 全市合計：<strong>${formatInt(totalPop)}</strong> 人
+          </div>
+        `;
+
+        dom.ganttAxisTicks.innerHTML = `
+          <div class="relative w-full h-full">
+            <span class="absolute left-0">0</span>
+            <span class="absolute left-[25%] -translate-x-1/2">${formatInt(totalPop * 0.25)}</span>
+            <span class="absolute left-[50%] -translate-x-1/2">${formatInt(totalPop * 0.5)}</span>
+            <span class="absolute left-[75%] -translate-x-1/2">${formatInt(totalPop * 0.75)}</span>
+            <span class="absolute right-0">${formatInt(totalPop)}</span>
+          </div>
+        `;
+      } else {
+        dom.ganttSectionTitle.textContent = `12 行政區人口規模區間甘特圖（${mLabel}）`;
+        dom.ganttSectionDesc.textContent = `橫軸為 0 至 ${formatInt(axisMax)} 人，各區以 0 人為起點延伸至自身人口數，並標示全市平均基準線。`;
+        dom.ganttRightHeader.textContent = '人口數 / 較上月';
+
+        dom.ganttLegend.innerHTML = `
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <div class="flex items-center gap-2">
+              <span class="inline-block w-5 h-3 rounded-sm bg-gradient-to-r from-[#0f294a] to-teal-500"></span>
+              <span class="font-medium text-slate-700">高於或等於全市平均（≥ ${formatInt(avgPop)} 人）</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="inline-block w-5 h-3 rounded-sm bg-gradient-to-r from-[#1e3a5f] to-sky-500"></span>
+              <span class="font-medium text-slate-700">低於全市平均（&lt; ${formatInt(avgPop)} 人）</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="inline-block w-0.5 h-4 bg-rose-600"></span>
+              <span class="font-semibold text-rose-700">全市平均基準線（${formatInt(avgPop)} 人）</span>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-500">
+            橫軸上限：<strong>${formatInt(axisMax)}</strong> 人
+          </div>
+        `;
+
+        const avgPct = axisMax > 0 ? ((avgPop / axisMax) * 100).toFixed(1) : 0;
+        dom.ganttAxisTicks.innerHTML = `
+          <div class="relative w-full h-full">
+            <span class="absolute left-0">0</span>
+            <span class="absolute left-[${avgPct}%] -translate-x-1/2 text-rose-600 font-bold bg-rose-50 px-1 rounded whitespace-nowrap">均 ${formatInt(avgPop)}</span>
+            <span class="absolute left-[50%] -translate-x-1/2">${formatInt(axisMax * 0.5)}</span>
+            <span class="absolute right-0">${formatInt(axisMax)}</span>
+          </div>
+        `;
+      }
+    }
+
+    function renderGanttRows(rows) {
+      dom.ganttRowsContainer.innerHTML = '';
+
+      rows.forEach((item) => {
+        const row = document.createElement('div');
+        const isHighlighted = appState.highlightedId === item.id;
+        row.className = `grid grid-cols-12 items-center py-3 px-1 transition-colors cursor-pointer ${
+          isHighlighted ? 'bg-teal-50/90 ring-1 ring-inset ring-teal-300' : 'hover:bg-slate-50/90'
+        }`;
+        row.dataset.id = item.id;
+
+        const leftCell = document.createElement('div');
+        leftCell.className = 'col-span-3 pr-2 flex items-center gap-2 min-w-0';
+
+        const subSummary = appState.viewMode === 'cumulative'
+          ? `${formatInt(item.startPop)} → ${formatInt(item.endPop)}`
+          : `市占 ${item.sharePct.toFixed(2)}%`;
+
+        leftCell.innerHTML = `
+          <span class="w-5 h-5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">${item.rank}</span>
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-bold text-[#0f294a] truncate">${item.name}</div>
+            <div class="text-[11px] text-slate-500 truncate">${subSummary}</div>
+          </div>
+        `;
+
+        const trackCell = document.createElement('div');
+        trackCell.className = 'col-span-7 relative h-10 flex items-center gantt-grid-bg rounded-lg px-0.5';
+
+        const bar = document.createElement('div');
+
+        if (appState.viewMode === 'cumulative') {
+          if (item.cumStartPct > 0) {
+            const leadTrack = document.createElement('div');
+            leadTrack.className = 'absolute top-1.5 bottom-1.5 left-0 bg-slate-200/55 rounded-l-md pointer-events-none';
+            leadTrack.style.width = `${item.cumStartPct}%`;
+            trackCell.appendChild(leadTrack);
+          }
+
+          bar.className = 'gantt-bar-anim relative h-7 rounded-md bg-gradient-to-r from-[#0f294a] via-[#0d9488] to-teal-400 text-white text-[11px] font-semibold flex items-center justify-center px-1.5 z-20 select-none shadow-xs hover:brightness-105 hover:shadow-md';
+          bar.style.left = `${item.cumStartPct}%`;
+          bar.style.width = `${Math.max(item.cumWidthPct, item.population > 0 ? 1.2 : 0)}%`;
+
+          if (item.cumWidthPct >= 9.5) {
+            bar.textContent = `${item.sharePct.toFixed(1)}%`;
+          } else {
+            const label = document.createElement('span');
+            label.className = 'absolute -top-4 left-1/2 -translate-x-1/2 text-[10px] font-bold text-[#0f294a] whitespace-nowrap pointer-events-none';
+            label.textContent = `${item.sharePct.toFixed(1)}%`;
+            bar.appendChild(label);
+          }
+        } else {
+          const avgLine = document.createElement('div');
+          avgLine.className = 'absolute top-0 bottom-0 w-0.5 bg-rose-600/85 z-10 pointer-events-none';
+          avgLine.style.left = `${item.avgLinePct}%`;
+          trackCell.appendChild(avgLine);
+
+          const colorClass = item.isAboveAvg
+            ? 'bg-gradient-to-r from-[#0f294a] via-[#0d9488] to-teal-400'
+            : 'bg-gradient-to-r from-[#1e3a5f] to-sky-500';
+
+          bar.className = `gantt-bar-anim relative h-7 rounded-md ${colorClass} text-white text-[11px] font-semibold flex items-center justify-between px-2.5 z-20 select-none shadow-xs hover:brightness-105 hover:shadow-md`;
+          bar.style.left = '0%';
+          bar.style.width = `${Math.max(item.scaleWidthPct, item.population > 0 ? 2 : 0)}%`;
+          bar.innerHTML = `
+            <span class="truncate">0 → ${formatInt(item.population)}</span>
+            <span class="hidden sm:inline opacity-90">${item.sharePct.toFixed(1)}%</span>
+          `;
+        }
+
+        bar.addEventListener('mouseenter', (e) => showGanttTooltip(e, item));
+        bar.addEventListener('mousemove', (e) => moveGanttTooltip(e));
+        bar.addEventListener('mouseleave', () => hideGanttTooltip());
+
+        trackCell.appendChild(bar);
+
+        // 右側：人口數 + 較上月增減
+        const rightCell = document.createElement('div');
+        rightCell.className = 'col-span-2 pl-2 text-right';
+
+        let deltaBadgeHtml = `<span class="text-[11px] text-slate-400">1月起點</span>`;
+        if (item.momDelta !== null) {
+          const isPos = item.momDelta > 0;
+          const isZero = item.momDelta === 0;
+          const cls = isZero
+            ? 'text-slate-500'
+            : isPos
+            ? 'text-teal-700 font-semibold'
+            : 'text-rose-600 font-semibold';
+          deltaBadgeHtml = `<span class="text-[11px] ${cls}">${formatDelta(item.momDelta)}</span>`;
+        }
+
+        rightCell.innerHTML = `
+          <div class="text-xs sm:text-sm font-bold text-[#0f294a]">${formatInt(item.population)}</div>
+          <div>${deltaBadgeHtml}</div>
+        `;
+
+        row.addEventListener('click', () => {
+          focusDistrictEditor(item.id);
+        });
+
+        row.appendChild(leftCell);
+        row.appendChild(trackCell);
+        row.appendChild(rightCell);
+        dom.ganttRowsContainer.appendChild(row);
+      });
+    }
+
+    function showGanttTooltip(event, item) {
+      const tip = dom.tooltip;
+      const mLabel = MONTHS[appState.currentMonthIndex].fullLabel;
+      const deltaText = item.momDelta === null
+        ? '1 月起始月份（無前月）'
+        : `${formatDelta(item.momDelta)}（${item.momPct >= 0 ? '+' : ''}${item.momPct.toFixed(2)}%）`;
+
+      tip.innerHTML = `
+        <div class="flex items-center justify-between border-b border-white/15 pb-2 mb-2">
+          <span class="font-bold text-sm text-teal-200">${item.name}（${mLabel}）</span>
+          <span class="px-2 py-0.5 rounded bg-teal-500/20 text-teal-200 font-semibold">市占 ${item.sharePct.toFixed(2)}%</span>
+        </div>
+        <div class="space-y-1.5 text-slate-200">
+          <div class="flex justify-between">
+            <span class="text-slate-400">當月戶籍人口：</span>
+            <span class="font-bold text-white">${formatInt(item.population)} 人</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">較上月增減：</span>
+            <span class="font-semibold ${item.momDelta === null ? 'text-slate-300' : item.momDelta >= 0 ? 'text-teal-300' : 'text-rose-300'}">${deltaText}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">累計區間起訖：</span>
+            <span class="font-semibold">${formatInt(item.startPop)} ～ ${formatInt(item.endPop)} 人</span>
+          </div>
+          <div class="pt-1.5 mt-1 border-t border-white/10 text-[11px] text-slate-300">
+            來源：${DATA_SOURCE_LABEL}
+          </div>
+        </div>
+      `;
+
+      tip.classList.remove('hidden');
+      moveGanttTooltip(event);
+    }
+
+    function moveGanttTooltip(event) {
+      const tip = dom.tooltip;
+      if (tip.classList.contains('hidden')) return;
+      const offset = 14;
+      const rect = tip.getBoundingClientRect();
+      let x = event.clientX + offset;
+      let y = event.clientY + offset;
+      if (x + rect.width > window.innerWidth - 12) x = Math.max(12, event.clientX - rect.width - offset);
+      if (y + rect.height > window.innerHeight - 12) y = Math.max(12, event.clientY - rect.height - offset);
+      tip.style.left = `${x}px`;
+      tip.style.top = `${y}px`;
+    }
+
+    function hideGanttTooltip() {
+      dom.tooltip.classList.add('hidden');
+    }
+
+    /**
+     * 渲染當月即時編輯面板
+     */
+    function renderEditorGrid(totalPop) {
+      const mIdx = appState.currentMonthIndex;
+      const mLabel = MONTHS[mIdx].fullLabel;
+      dom.editorTitle.textContent = `${mLabel} 各行政區人口數即時編輯面板`;
+
+      dom.editorGrid.innerHTML = '';
+      const ordered = [...appState.districts].sort((a, b) => a.presetIndex - b.presetIndex);
+
+      ordered.forEach((d) => {
+        const popVal = Math.max(0, Math.round(Number(d.populations[mIdx]) || 0));
+        const prevPop = mIdx > 0 ? Math.max(0, Math.round(Number(d.populations[mIdx - 1]) || 0)) : null;
+        const delta = prevPop !== null ? popVal - prevPop : null;
+        const pct = totalPop > 0 ? ((popVal / totalPop) * 100).toFixed(2) : '0.00';
+
+        const card = document.createElement('div');
+        card.id = `editor-card-${d.id}`;
+        card.className = `rounded-xl border p-3.5 transition ${
+          appState.highlightedId === d.id
+            ? 'border-teal-500 bg-teal-50/50 ring-2 ring-teal-400/40'
+            : 'border-slate-200 bg-slate-50/60 hover:bg-white'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <label for="pop-input-${d.id}" class="font-bold text-sm text-[#0f294a] cursor-pointer">${d.name}</label>
+            <span data-role="pct-badge" class="text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200/70">
+              ${pct}%
+            </span>
+          </div>
+          <div class="relative">
+            <input
+              id="pop-input-${d.id}"
+              type="number"
+              min="0"
+              step="1"
+              value="${popVal}"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 pr-9 text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+            />
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">人</span>
+          </div>
+          <div data-role="delta-hint" class="mt-1.5 text-[11px] text-slate-500">
+            ${delta === null ? '1 月起始月份' : `較上月：${formatDelta(delta)}`}
+          </div>
+        `;
+
+        const input = card.querySelector(`#pop-input-${d.id}`);
+        input.addEventListener('input', (e) => {
+          const parsed = Math.max(0, Math.floor(Number(e.target.value) || 0));
+          d.populations[mIdx] = parsed;
+          appState.customMonths.add(mIdx);
+          updateAll(false);
+        });
+
+        dom.editorGrid.appendChild(card);
+      });
+    }
+
+    function focusDistrictEditor(districtId) {
+      appState.highlightedId = districtId;
+      dom.editorSection.classList.remove('hidden');
+      const { totalPop } = computeMonthData(appState.currentMonthIndex);
+      renderEditorGrid(totalPop);
+      const card = document.getElementById(`editor-card-${districtId}`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const input = card.querySelector(`#pop-input-${districtId}`);
+        if (input) {
+          setTimeout(() => {
+            input.focus();
+            input.select();
+          }, 220);
+        }
+      }
+    }
+
+    /**
+     * 匯出目前選定月份（或全 11 個月）為 CSV
+     */
+    function exportToCsv() {
+      const mIdx = appState.currentMonthIndex;
+      const mLabel = MONTHS[mIdx].fullLabel;
+      const { rows, totalPop, avgPop } = computeMonthData(mIdx);
+
+      const headers = ['月份', '排序', '行政區', '戶籍人口數', '較上月增減', '占全市比例(%)', '累計區間起點', '累計區間終點', '資料來源'];
+      const lines = [
+        headers.join(','),
+        ...rows.map((r) => [
+          `"${mLabel}"`,
+          r.rank,
+          `"${r.name}"`,
+          r.population,
+          r.momDelta === null ? '' : r.momDelta,
+          r.sharePct.toFixed(2),
+          r.startPop,
+          r.endPop,
+          `"${DATA_SOURCE_LABEL}"`,
+        ].join(',')),
+        '',
+        `"${mLabel} 全市合計",, "全市", ${totalPop}, , 100.00, 0, ${totalPop}, "${DATA_SOURCE_LABEL}"`,
+        `"${mLabel} 12區平均",, "平均", ${Math.round(avgPop)}, , , , , "${DATA_SOURCE_LABEL}"`,
+      ];
+
+      const csvContent = '\uFEFF' + lines.join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `台北市各行政區人口數_${mLabel}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2500);
+      showToast(`已匯出 ${mLabel} CSV 檔案`, 'success');
+    }
+
+    /**
+     * 匯出完整 2026年1月~11月 JSON 資料
+     */
+    function exportToJson() {
+      const payload = {
+        year: 2026,
+        months: MONTHS.map((m) => m.fullLabel),
+        source: DATA_SOURCE_LABEL,
+        districts: appState.districts.map((d) => ({
+          id: d.id,
+          name: d.name,
+          monthlyPopulations: MONTHS.reduce((acc, m, idx) => {
+            acc[m.fullLabel] = d.populations[idx];
+            return acc;
+          }, {}),
+        })),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `台北市各行政區人口數_2026年1至11月.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2500);
+      showToast('已匯出 2026年1月至11月 JSON 完整資料', 'success');
+    }
+
+    /**
+     * 解析並套用使用者匯入的 CSV 或 JSON 文字
+     */
+    function applyImportedData(rawText) {
+      const text = (rawText || '').trim();
+      if (!text) {
+        showToast('請先輸入或選擇 CSV／JSON 資料內容', 'warn');
+        return;
+      }
+
+      const nameToDistrict = new Map(appState.districts.map((d) => [d.name, d]));
+      let matchedCount = 0;
+
+      // 1. 嘗試 JSON
+      if (text.startsWith('{') || text.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(text);
+          const list = Array.isArray(parsed) ? parsed : parsed.districts;
+          if (!Array.isArray(list)) throw new Error('JSON 缺少 districts 陣列');
+
+          list.forEach((entry) => {
+            const target = nameToDistrict.get(entry.name);
+            if (!target) return;
+
+            if (entry.monthlyPopulations && typeof entry.monthlyPopulations === 'object') {
+              MONTHS.forEach((m, idx) => {
+                const val = entry.monthlyPopulations[m.fullLabel] ?? entry.monthlyPopulations[m.label] ?? entry.monthlyPopulations[String(m.monthNum)];
+                if (val !== undefined && val !== null && Number.isFinite(Number(val))) {
+                  target.populations[idx] = Math.max(0, Math.round(Number(val)));
+                  appState.customMonths.add(idx);
+                  matchedCount++;
+                }
+              });
+            } else if (typeof entry.population === 'number' && Number.isFinite(entry.population)) {
+              const mIdx = typeof entry.month === 'number'
+                ? Math.max(0, Math.min(10, entry.month - 1))
+                : appState.currentMonthIndex;
+              target.populations[mIdx] = Math.max(0, Math.round(entry.population));
+              appState.customMonths.add(mIdx);
+              matchedCount++;
+            }
+          });
+
+          if (matchedCount > 0) {
+            updateAll(true);
+            closeImportModal();
+            showToast(`已成功匯入 ${matchedCount} 筆 JSON 人口數據`, 'success');
+            return;
+          }
+        } catch (err) {
+          showToast(`JSON 解析失敗：${err.message}`, 'warn');
+          return;
+        }
+      }
+
+      // 2. 嘗試 CSV（支援「月份,行政區,人口數」或「行政區,1月,...,11月」）
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length === 0) {
+        showToast('找不到有效的 CSV 資料列', 'warn');
+        return;
+      }
+
+      const splitCsvLine = (line) => line.split(',').map((cell) => cell.replace(/^"|"$/g, '').trim());
+      const firstCells = splitCsvLine(lines[0]);
+      const hasMonthHeader = firstCells.some((c) => c.includes('1月') || c.includes('2月'));
+
+      if (hasMonthHeader) {
+        // 寬表格式：行政區, 1月, 2月, ..., 11月
+        const colMonthIndices = firstCells.map((col) => {
+          const match = col.match(/(1[01]|[1-9])\s*月/);
+          if (!match) return null;
+          return parseInt(match[1], 10) - 1;
+        });
+
+        for (let r = 1; r < lines.length; r++) {
+          const cols = splitCsvLine(lines[r]);
+          const district = nameToDistrict.get(cols[0]);
+          if (!district) continue;
+
+          cols.forEach((valStr, cIdx) => {
+            const mIdx = colMonthIndices[cIdx];
+            if (mIdx !== null && mIdx >= 0 && mIdx < 11) {
+              const num = Number(valStr.replace(/,/g, ''));
+              if (Number.isFinite(num) && valStr !== '') {
+                district.populations[mIdx] = Math.max(0, Math.round(num));
+                appState.customMonths.add(mIdx);
+                matchedCount++;
+              }
+            }
+          });
+        }
+      } else {
+        // 長表或兩欄格式：
+        // 若第一欄含「月」，視為「月份,行政區,人口數」；否則視為「行政區,人口數」套用至目前選定月份
+        for (let r = 0; r < lines.length; r++) {
+          const cols = splitCsvLine(lines[r]);
+          if (cols.length < 2) continue;
+
+          const monthMatch = cols[0].match(/(1[01]|[1-9])\s*月/);
+          if (monthMatch && cols.length >= 3) {
+            const mIdx = parseInt(monthMatch[1], 10) - 1;
+            const district = nameToDistrict.get(cols[1]);
+            const num = Number(cols[2].replace(/,/g, ''));
+            if (district && Number.isFinite(num)) {
+              district.populations[mIdx] = Math.max(0, Math.round(num));
+              appState.customMonths.add(mIdx);
+              matchedCount++;
+            }
+          } else {
+            const district = nameToDistrict.get(cols[0]);
+            const num = Number(cols[1].replace(/,/g, ''));
+            if (district && Number.isFinite(num)) {
+              const mIdx = appState.currentMonthIndex;
+              district.populations[mIdx] = Math.max(0, Math.round(num));
+              appState.customMonths.add(mIdx);
+              matchedCount++;
+            }
+          }
+        }
+      }
+
+      if (matchedCount > 0) {
+        updateAll(true);
+        closeImportModal();
+        showToast(`已成功匯入 ${matchedCount} 筆 CSV 人口數據`, 'success');
+      } else {
+        showToast('未辨識到符合的台北市行政區名稱或數值', 'warn');
+      }
+    }
+
+    function openImportModal() {
+      dom.importModal.classList.remove('hidden');
+      dom.importTextarea.focus();
+    }
+
+    function closeImportModal() {
+      dom.importModal.classList.add('hidden');
+    }
+
+    function resetCurrentMonth() {
+      const mIdx = appState.currentMonthIndex;
+      const fresh = buildInitialMonthlyMatrix();
+      appState.districts.forEach((d, idx) => {
+        d.populations[mIdx] = fresh[idx].populations[mIdx];
+      });
+      appState.customMonths.delete(mIdx);
+      updateAll(true);
+      showToast(`已還原 ${MONTHS[mIdx].fullLabel} 預設人口數`, 'info');
+    }
+
+    function resetAllMonths() {
+      stopAutoPlay();
+      appState.districts = buildInitialMonthlyMatrix();
+      appState.customMonths.clear();
+      appState.highlightedId = null;
+      updateAll(true);
+      showToast('已還原 2026年1月至11月全部預設人口資料', 'success');
+    }
+
+    function updateAll(rebuildEditor = true) {
+      renderTimelineControls();
+      const { rows, totalPop, totalMomDelta, avgPop, axisMax } = computeMonthData(appState.currentMonthIndex);
+      renderKpis(rows, totalPop, totalMomDelta, avgPop);
+      renderGanttHeaderAndAxis(totalPop, avgPop, axisMax);
+      renderGanttRows(rows);
+
+      if (rebuildEditor) {
+        renderEditorGrid(totalPop);
+      } else {
+        const mIdx = appState.currentMonthIndex;
+        appState.districts.forEach((d) => {
+          const card = document.getElementById(`editor-card-${d.id}`);
+          if (!card) return;
+          const badge = card.querySelector('[data-role="pct-badge"]');
+          if (badge) {
+            const pct = totalPop > 0 ? ((d.populations[mIdx] / totalPop) * 100).toFixed(2) : '0.00';
+            badge.textContent = `${pct}%`;
+          }
+          const deltaHint = card.querySelector('[data-role="delta-hint"]');
+          if (deltaHint && mIdx > 0) {
+            const diff = d.populations[mIdx] - d.populations[mIdx - 1];
+            deltaHint.textContent = `較上月：${formatDelta(diff)}`;
+          }
+        });
+      }
+    }
+
+    function bindEvents() {
+      // 滑鼠與觸控拖拉時間軸
+      dom.scrubberTrack.addEventListener('pointerdown', (e) => {
+        stopAutoPlay();
+        appState.isDraggingScrubber = true;
+        dom.scrubberTrack.setPointerCapture(e.pointerId);
+        updateMonthFromPointer(e.clientX);
+      });
+
+      dom.scrubberTrack.addEventListener('pointermove', (e) => {
+        if (!appState.isDraggingScrubber) return;
+        updateMonthFromPointer(e.clientX);
+      });
+
+      const endScrub = (e) => {
+        if (!appState.isDraggingScrubber) return;
+        appState.isDraggingScrubber = false;
+        if (e && e.pointerId !== undefined && dom.scrubberTrack.hasPointerCapture(e.pointerId)) {
+          dom.scrubberTrack.releasePointerCapture(e.pointerId);
+        }
+      };
+
+      dom.scrubberTrack.addEventListener('pointerup', endScrub);
+      dom.scrubberTrack.addEventListener('pointercancel', endScrub);
+
+      // 鍵盤左右鍵微調時間軸
+      dom.scrubberTrack.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          stopAutoPlay();
+          setMonthIndex(appState.currentMonthIndex - 1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          stopAutoPlay();
+          setMonthIndex(appState.currentMonthIndex + 1);
+        }
+      });
+
+      dom.prevMonthBtn.addEventListener('click', () => {
+        stopAutoPlay();
+        setMonthIndex(appState.currentMonthIndex - 1);
+      });
+
+      dom.nextMonthBtn.addEventListener('click', () => {
+        stopAutoPlay();
+        setMonthIndex(appState.currentMonthIndex + 1);
+      });
+
+      dom.playTimelineBtn.addEventListener('click', toggleAutoPlay);
+
+      // 模式切換
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.viewMode = btn.dataset.mode;
+          document.querySelectorAll('.mode-btn').forEach((b) => {
+            const active = b.dataset.mode === appState.viewMode;
+            b.className = `mode-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              active ? 'bg-[#0f294a] text-white shadow-xs' : 'text-slate-700 hover:text-[#0f294a]'
+            }`;
+          });
+          updateAll(false);
+        });
+      });
+
+      // 排序切換
+      document.querySelectorAll('.sort-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.sortBy = btn.dataset.sort;
+          document.querySelectorAll('.sort-btn').forEach((b) => {
+            const active = b.dataset.sort === appState.sortBy;
+            b.className = `sort-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              active ? 'bg-teal-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`;
+          });
+          updateAll(false);
+        });
+      });
+
+      // 編輯面板開關與重設
+      dom.toggleEditorBtn.addEventListener('click', () => {
+        dom.editorSection.classList.toggle('hidden');
+        if (!dom.editorSection.classList.contains('hidden')) {
+          dom.editorSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+
+      dom.resetCurrentMonthBtn.addEventListener('click', resetCurrentMonth);
+      dom.resetAllMonthsBtn.addEventListener('click', resetAllMonths);
+
+      // 匯出與匯入
+      dom.exportCsvBtn.addEventListener('click', exportToCsv);
+      dom.exportJsonBtn.addEventListener('click', exportToJson);
+      dom.openImportModalBtn.addEventListener('click', openImportModal);
+      dom.closeImportModalBtn.addEventListener('click', closeImportModal);
+      dom.cancelImportBtn.addEventListener('click', closeImportModal);
+
+      dom.insertSampleCsvBtn.addEventListener('click', () => {
+        dom.importTextarea.value = [
+          '行政區,10月,11月',
+          '大安區,279535,279628',
+          '南港區,111382,111453',
+        ].join('\n');
+      });
+
+      dom.importFileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          dom.importTextarea.value = String(ev.target?.result || '');
+        };
+        reader.readAsText(file, 'utf-8');
+        e.target.value = '';
+      });
+
+      dom.confirmImportBtn.addEventListener('click', () => {
+        applyImportedData(dom.importTextarea.value);
+      });
+    }
+
+    bindEvents();
+    updateAll(true);
+  </script>
+</body>
+</html>
